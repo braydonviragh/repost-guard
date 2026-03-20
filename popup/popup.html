@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=320">
+  <title>Repost Guard</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <!-- Brand Header -->
+  <div class="rg-header">
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#FF4500" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 2L3 7v6c0 5.25 3.75 10 9 11 5.25-1 9-5.75 9-11V7l-9-5z" fill="#FF4500" stroke="none"/>
+      <polyline points="8 12 11 15 16 9" fill="none" stroke="#ffffff" stroke-width="2.5"/>
+    </svg>
+    <div class="rg-header-text">
+      <span class="rg-brand">repost-guard</span>
+      <span class="rg-subtitle">duplicate detection for reddit</span>
+    </div>
+  </div>
+
+  <!-- Master Toggle -->
+  <div class="rg-toggle-row">
+    <span class="rg-toggle-label">Active</span>
+    <label class="rg-switch">
+      <input type="checkbox" id="toggle-enabled">
+      <span class="rg-switch-track"><span class="rg-switch-thumb"></span></span>
+    </label>
+  </div>
+
+  <hr>
+
+  <!-- Hooks Section -->
+  <div class="rg-section">
+    <h2 class="rg-heading">HOOKS</h2>
+    <div class="rg-toggle-row">
+      <span class="rg-toggle-label">Post creation</span>
+      <label class="rg-switch">
+        <input type="checkbox" id="toggle-create">
+        <span class="rg-switch-track"><span class="rg-switch-thumb"></span></span>
+      </label>
+    </div>
+    <div class="rg-toggle-row">
+      <span class="rg-toggle-label">Post viewing</span>
+      <label class="rg-switch">
+        <input type="checkbox" id="toggle-view">
+        <span class="rg-switch-track"><span class="rg-switch-thumb"></span></span>
+      </label>
+    </div>
+  </div>
+
+  <hr>
+
+  <!-- Sensitivity Section -->
+  <div class="rg-section">
+    <h2 class="rg-heading">SENSITIVITY</h2>
+    <div class="rg-slider-row">
+      <span class="rg-slider-label">min match</span>
+      <input type="range" min="5" max="50" step="1" id="slider-threshold" class="rg-slider">
+      <span id="val-threshold" class="rg-slider-value">15%</span>
+    </div>
+    <div class="rg-slider-row">
+      <span class="rg-slider-label">max shown</span>
+      <input type="range" min="3" max="10" step="1" id="slider-max" class="rg-slider">
+      <span id="val-max" class="rg-slider-value">5</span>
+    </div>
+  </div>
+
+  <hr>
+
+  <!-- Donate Section -->
+  <div class="rg-section rg-donate">
+    <p class="rg-donate-text">Free and open source. If this saved you from getting roasted, consider supporting on Ko-fi.</p>
+    <a href="https://ko-fi.com/braybot" target="_blank" rel="noopener noreferrer" class="rg-kofi-btn">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 8h1a4 4 0 0 1 0 8h-1"/>
+        <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/>
+        <line x1="6" y1="1" x2="6" y2="4"/>
+        <line x1="10" y1="1" x2="10" y2="4"/>
+        <line x1="14" y1="1" x2="14" y2="4"/>
+      </svg>
+      Support on Ko-fi
+    </a>
+  </div>
+
+  <hr>
+
+  <!-- Footer -->
+  <div class="rg-footer">
+    v1.0.0 / <a href="https://github.com/braydonviragh/repost-guard" target="_blank" rel="noopener noreferrer">source</a>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

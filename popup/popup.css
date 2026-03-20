@@ -1,0 +1,255 @@
+/* ===== Base ===== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --mono: 'SF Mono', 'Cascadia Code', 'Fira Code', 'Menlo', 'Consolas', monospace;
+  --system: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", sans-serif;
+  --bg: #ffffff;
+  --fg: #1c1c1c;
+  --accent: #ff4500;
+  --muted: #576f76;
+  --heading: #878a8c;
+  --border: #edeff1;
+  --surface-hover: #f6f7f8;
+  --toggle-off: #edeff1;
+  --link: #0079d3;
+}
+
+body {
+  width: 320px;
+  padding: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--system);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ===== Brand Header ===== */
+
+.rg-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.rg-header svg {
+  flex-shrink: 0;
+}
+
+.rg-header-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.rg-brand {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--accent);
+  line-height: 1.2;
+}
+
+.rg-subtitle {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+/* ===== Toggle Switch ===== */
+
+.rg-switch {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 18px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.rg-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.rg-switch-track {
+  display: block;
+  width: 36px;
+  height: 18px;
+  background: var(--toggle-off);
+  border-radius: 3px;
+  transition: background 0.2s ease;
+}
+
+.rg-switch input:checked + .rg-switch-track {
+  background: var(--accent);
+}
+
+.rg-switch-thumb {
+  display: block;
+  width: 14px;
+  height: 14px;
+  background: #ffffff;
+  border-radius: 2px;
+  position: relative;
+  top: 2px;
+  left: 2px;
+  transition: transform 0.2s ease;
+}
+
+.rg-switch input:checked + .rg-switch-track .rg-switch-thumb {
+  transform: translateX(18px);
+}
+
+/* ===== Toggle Rows ===== */
+
+.rg-toggle-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.rg-toggle-label {
+  font-family: var(--system);
+  font-size: 13px;
+  color: var(--fg);
+}
+
+/* ===== Sections ===== */
+
+.rg-section {
+  margin: 0;
+}
+
+/* ===== Headings ===== */
+
+.rg-heading {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--heading);
+  margin-bottom: 10px;
+}
+
+/* ===== Separators ===== */
+
+hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 12px 0;
+}
+
+/* ===== Slider Rows ===== */
+
+.rg-slider-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.rg-slider-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.rg-slider {
+  flex: 1;
+  margin: 0 10px;
+  accent-color: var(--accent);
+}
+
+.rg-slider-value {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 30px;
+  text-align: right;
+}
+
+/* ===== Donate ===== */
+
+.rg-donate-text {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin-bottom: 10px;
+}
+
+.rg-kofi-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.rg-kofi-btn:hover {
+  background: var(--surface-hover);
+}
+
+/* ===== Footer ===== */
+
+.rg-footer {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--heading);
+  text-align: center;
+  padding-top: 12px;
+}
+
+.rg-footer a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.rg-footer a:hover {
+  text-decoration: underline;
+}
+
+/* ===== Dark Mode ===== */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1a1a1b;
+    --fg: #d7dadc;
+    --accent: #ff5414;
+    --muted: #818384;
+    --heading: #818384;
+    --border: #343536;
+    --surface-hover: #2d2d2e;
+    --toggle-off: #343536;
+    --link: #0079d3;
+  }
+
+  .rg-switch-thumb {
+    background: #ffffff;
+  }
+}
