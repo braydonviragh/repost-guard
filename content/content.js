@@ -306,8 +306,19 @@ function createPanel() {
   const body = document.createElement('div');
   body.className = 'rg-panel-body';
 
+  // Footer
+  const footer = document.createElement('div');
+  footer.className = 'rg-footer';
+  const footerLink = document.createElement('a');
+  footerLink.href = 'https://ko-fi.com/braybot';
+  footerLink.target = '_blank';
+  footerLink.rel = 'noopener noreferrer';
+  footerLink.textContent = 'Support on Ko-fi';
+  footer.appendChild(footerLink);
+
   panel.appendChild(header);
   panel.appendChild(body);
+  panel.appendChild(footer);
 
   return panel;
 }

@@ -308,23 +308,30 @@ function engagementBonus(ups, numComments) {
 }
 
 /**
- * Score, filter, and sort candidate posts against the source tokens.
+ * Score, filter, and sort candidate posts by engagement (like Reddit search).
+ * Posts are ranked by upvotes + comments, matching Reddit's native search behavior.
  */
 function scoreAndRank(posts, sourceTitle, sourceBody, threshold, maxResults) {
   const sourceTokens = tokenize(`${sourceTitle ?? ''} ${sourceBody ?? ''}`);
 
-  const scored = posts.map((post) => {
-    const postTokens = tokenize(`${post.title} ${post.selftext}`);
-    const similarity = jaccardSimilarity(sourceTokens, postTokens);
-    const bonus = engagementBonus(post.ups, post.numComments);
-    const finalScore = Math.min(1, similarity + bonus);
-    return { ...post, score: finalScore };
-  });
-
-  return scored
-    .filter((p) => p.score >= threshold)
+  // Filter posts that contain at least one keyword from the source
+  const scored = posts
+    .map((post) => {
+      const postTokens = tokenize(`${post.title} ${post.selftext}`);
+      const similarity = jaccardSimilarity(sourceTokens, postTokens);
+      return { ...post, score: similarity };
+    })
+    .filter((p) => p.score > 0) // Keep only posts with matching keywords
+    .map((p) => {
+      // Re-score by engagement (mimics Reddit's sorting)
+      const engagement = (p.ups ?? 0) + (p.numComments ?? 0);
+      const engagementScore = Math.min(1, Math.log10(Math.max(1, engagement)) / 3);
+      return { ...p, score: engagementScore };
+    })
     .sort((a, b) => b.score - a.score)
     .slice(0, maxResults);
+
+  return scored;
 }
 
 // ── Input Validation ─────────────────────────────────────────────────────────

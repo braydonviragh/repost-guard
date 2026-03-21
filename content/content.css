@@ -302,3 +302,23 @@
   font-size: 13px;
   color: var(--rg-alert);
 }
+
+/* ── Footer ─────────────────────────────────────────────────────── */
+
+.rg-footer {
+  padding: 8px 14px;
+  border-top: 1px solid var(--rg-border-base);
+  text-align: center;
+  font-size: 11px;
+}
+
+.rg-footer a {
+  color: var(--rg-muted);
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.rg-footer a:hover {
+  color: var(--rg-accent);
+  text-decoration: underline;
+}
