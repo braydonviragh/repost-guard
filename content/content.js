@@ -5,7 +5,11 @@
  *  Injected into Reddit pages. Detects create/view pages, monitors input,
  *  and injects a results panel showing similar posts.
  *  No external dependencies.
+ *  Cross-browser compatible: Chrome, Firefox, Edge, and other Chromium browsers.
  * ========================================================================= */
+
+// Cross-browser API support
+const browser_api = typeof browser !== 'undefined' ? browser : chrome;
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -19,10 +23,15 @@ const SEVERITY_ALERT_THRESHOLD = 0.45;
 const SEVERITY_CAUTION_THRESHOLD = 0.25;
 
 const TITLE_SELECTORS_CREATE = [
+  // New Reddit - custom web components
+  'faceplate-textarea-input[name="title"]',
+  'faceplate-textarea-input[name="title"] textarea',
+  // Standard form fields
   'textarea[name="title"]',
   'input[name="title"]',
   'textarea[placeholder*="title" i]',
   'input[placeholder*="title" i]',
+  // Fallback
   'shreddit-composer textarea:first-of-type',
   '[data-testid="post-title"] textarea',
   '[data-testid="post-title"] input',
@@ -31,13 +40,17 @@ const TITLE_SELECTORS_CREATE = [
 ];
 
 const BODY_SELECTORS_CREATE = [
+  // New Reddit - contenteditable div in shreddit-composer
+  'shreddit-composer [slot="rte"][contenteditable]',
+  'shreddit-composer [contenteditable][data-lexical-editor]',
+  // Standard textareas
   'textarea[name="body"]',
   'textarea[placeholder*="text" i]',
   'textarea[placeholder*="body" i]',
+  // Fallback
   '[data-testid="post-body"] textarea',
   'div[class*="RichTextJSON"] [contenteditable="true"]',
   'div[contenteditable="true"][role="textbox"]',
-  'shreddit-composer textarea:nth-of-type(2)',
 ];
 
 const TITLE_SELECTORS_VIEW = [
@@ -124,10 +137,18 @@ function queryFirst(selectors, root) {
  */
 function getInputValue(el) {
   if (!el) return '';
+
+  // Standard form inputs
   if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
     return el.value || '';
   }
-  // contenteditable
+
+  // Custom web components (faceplate-textarea-input, etc.)
+  if (typeof el.value === 'string') {
+    return el.value;
+  }
+
+  // contenteditable divs
   return el.textContent || el.innerText || '';
 }
 
@@ -192,8 +213,8 @@ function iconShieldCheck() {
 function getSettings() {
   return new Promise((resolve) => {
     try {
-      chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, (response) => {
-        if (chrome.runtime.lastError) {
+      browser_api.runtime.sendMessage({ type: 'GET_SETTINGS' }, (response) => {
+        if (browser_api.runtime.lastError) {
           resolve(null);
           return;
         }
@@ -469,13 +490,13 @@ function performSearch(panel, subreddit, title, body) {
   showLoading(panel);
 
   try {
-    chrome.runtime.sendMessage(
+    browser_api.runtime.sendMessage(
       {
         type: 'SEARCH_SIMILAR',
         payload: { subreddit, title: title || '', body: body || '' },
       },
       (response) => {
-        if (chrome.runtime.lastError) {
+        if (browser_api.runtime.lastError) {
           showError(panel, 'Extension communication error');
           return;
         }

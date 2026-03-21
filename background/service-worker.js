@@ -7,6 +7,9 @@
  *  No external dependencies.
  * ========================================================================= */
 
+// Cross-browser API support (Chrome & Firefox)
+const browser_api = typeof browser !== 'undefined' ? browser : chrome;
+
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const DEFAULT_SETTINGS = Object.freeze({
@@ -362,7 +365,7 @@ function sanitizeSettings(raw) {
 
 // ── Message Handlers ─────────────────────────────────────────────────────────
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+browser_api.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message || typeof message.type !== 'string') {
     sendResponse({ success: false, error: 'Invalid message format.' });
     return false;
@@ -439,16 +442,16 @@ async function handleSaveSettings(payload) {
   }
 
   const sanitized = sanitizeSettings(payload);
-  await chrome.storage.sync.set({ settings: sanitized });
+  await browser_api.storage.sync.set({ settings: sanitized });
   return { success: true };
 }
 
 /**
- * Load settings from chrome.storage.sync, falling back to defaults.
+ * Load settings from browser_api.storage.sync, falling back to defaults.
  */
 function loadSettings() {
   return new Promise((resolve) => {
-    chrome.storage.sync.get({ settings: DEFAULT_SETTINGS }, (result) => {
+    browser_api.storage.sync.get({ settings: DEFAULT_SETTINGS }, (result) => {
       resolve({ ...DEFAULT_SETTINGS, ...result.settings });
     });
   });
