@@ -7,9 +7,7 @@
     toggleEnabled: null,
     toggleCreate: null,
     toggleView: null,
-    sliderThreshold: null,
     sliderMax: null,
-    valThreshold: null,
     valMax: null
   };
 
@@ -21,29 +19,18 @@
     return Math.max(min, Math.min(max, n));
   }
 
-  function isBool(value) {
-    return value === true || value === false;
-  }
-
   function populateControls(settings) {
     if (!settings) return;
 
-    if (isBool(settings.enabled)) {
+    if (typeof settings.enabled === 'boolean') {
       els.toggleEnabled.checked = settings.enabled;
     }
-    if (isBool(settings.showOnCreate)) {
+    if (typeof settings.showOnCreate === 'boolean') {
       els.toggleCreate.checked = settings.showOnCreate;
     }
-    if (isBool(settings.showOnView)) {
+    if (typeof settings.showOnView === 'boolean') {
       els.toggleView.checked = settings.showOnView;
     }
-
-    if (typeof settings.similarityThreshold === 'number') {
-      const display = clampInt(Math.round(settings.similarityThreshold * 100), 5, 50);
-      els.sliderThreshold.value = display;
-      els.valThreshold.textContent = display + '%';
-    }
-
     if (typeof settings.maxResults === 'number') {
       const val = clampInt(settings.maxResults, 3, 10);
       els.sliderMax.value = val;
@@ -56,15 +43,12 @@
       enabled: els.toggleEnabled.checked,
       showOnCreate: els.toggleCreate.checked,
       showOnView: els.toggleView.checked,
-      similarityThreshold: clampInt(els.sliderThreshold.value, 5, 50) / 100,
       maxResults: clampInt(els.sliderMax.value, 3, 10)
     };
   }
 
   function debouncedSave() {
-    if (saveTimer !== null) {
-      clearTimeout(saveTimer);
-    }
+    if (saveTimer !== null) clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
       saveTimer = null;
       var settings = collectSettings();
@@ -72,54 +56,27 @@
     }, DEBOUNCE_MS);
   }
 
-  function updateThresholdDisplay() {
-    var v = clampInt(els.sliderThreshold.value, 5, 50);
-    els.valThreshold.textContent = v + '%';
-  }
-
-  function updateMaxDisplay() {
-    var v = clampInt(els.sliderMax.value, 3, 10);
-    els.valMax.textContent = String(v);
-  }
-
-  function onCheckboxChange() {
-    debouncedSave();
-  }
-
-  function onThresholdInput() {
-    updateThresholdDisplay();
-    debouncedSave();
-  }
-
-  function onMaxInput() {
-    updateMaxDisplay();
-    debouncedSave();
-  }
-
   function init() {
     els.toggleEnabled = document.getElementById('toggle-enabled');
     els.toggleCreate = document.getElementById('toggle-create');
     els.toggleView = document.getElementById('toggle-view');
-    els.sliderThreshold = document.getElementById('slider-threshold');
     els.sliderMax = document.getElementById('slider-max');
-    els.valThreshold = document.getElementById('val-threshold');
     els.valMax = document.getElementById('val-max');
 
-    // Load settings from background
     chrome.runtime.sendMessage({ type: 'GET_SETTINGS' }, function (response) {
       if (response && response.success && response.data) {
         populateControls(response.data);
       }
     });
 
-    // Checkbox listeners
-    els.toggleEnabled.addEventListener('change', onCheckboxChange);
-    els.toggleCreate.addEventListener('change', onCheckboxChange);
-    els.toggleView.addEventListener('change', onCheckboxChange);
+    els.toggleEnabled.addEventListener('change', debouncedSave);
+    els.toggleCreate.addEventListener('change', debouncedSave);
+    els.toggleView.addEventListener('change', debouncedSave);
 
-    // Slider listeners
-    els.sliderThreshold.addEventListener('input', onThresholdInput);
-    els.sliderMax.addEventListener('input', onMaxInput);
+    els.sliderMax.addEventListener('input', function () {
+      els.valMax.textContent = String(clampInt(els.sliderMax.value, 3, 10));
+      debouncedSave();
+    });
   }
 
   document.addEventListener('DOMContentLoaded', init);

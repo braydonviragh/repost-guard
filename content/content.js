@@ -2,8 +2,8 @@
 
 /* =========================================================================
  *  Repost Guard — Content Script
- *  Injected into Reddit pages. Detects create/view pages, monitors input,
- *  and injects a results panel showing similar posts.
+ *  Injected into Reddit pages. Detects create/view pages, monitors title
+ *  input, and injects a results panel showing similar posts.
  *  No external dependencies.
  *  Cross-browser compatible: Chrome, Firefox, Edge, and other Chromium browsers.
  * ========================================================================= */
@@ -19,38 +19,18 @@ const BOOT_RETRY_INTERVAL = 500;
 const NAV_SETTLE_DELAY = 500;
 const NAV_POLL_INTERVAL = 1000;
 
-const SEVERITY_ALERT_THRESHOLD = 0.45;
-const SEVERITY_CAUTION_THRESHOLD = 0.25;
-
 const TITLE_SELECTORS_CREATE = [
-  // New Reddit - custom web components
+  // New Reddit web component — .value property returns the input text
   'faceplate-textarea-input[name="title"]',
-  'faceplate-textarea-input[name="title"] textarea',
-  // Standard form fields
   'textarea[name="title"]',
   'input[name="title"]',
   'textarea[placeholder*="title" i]',
   'input[placeholder*="title" i]',
-  // Fallback
   'shreddit-composer textarea:first-of-type',
   '[data-testid="post-title"] textarea',
   '[data-testid="post-title"] input',
   'div[class*="title"] textarea',
   'div[class*="title"] input[type="text"]',
-];
-
-const BODY_SELECTORS_CREATE = [
-  // New Reddit - contenteditable div in shreddit-composer
-  'shreddit-composer [slot="rte"][contenteditable]',
-  'shreddit-composer [contenteditable][data-lexical-editor]',
-  // Standard textareas
-  'textarea[name="body"]',
-  'textarea[placeholder*="text" i]',
-  'textarea[placeholder*="body" i]',
-  // Fallback
-  '[data-testid="post-body"] textarea',
-  'div[class*="RichTextJSON"] [contenteditable="true"]',
-  'div[contenteditable="true"][role="textbox"]',
 ];
 
 const TITLE_SELECTORS_VIEW = [
@@ -78,18 +58,6 @@ let lastHref = location.href;
 let bootAttempt = 0;
 let bootTimer = null;
 
-// ── Utility: HTML Escaping ───────────────────────────────────────────────────
-
-function escapeHtml(str) {
-  if (typeof str !== 'string') return '';
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 // ── Utility: Relative Time ───────────────────────────────────────────────────
 
 function relativeTime(utcTimestamp) {
@@ -102,8 +70,8 @@ function relativeTime(utcTimestamp) {
   const hour = 3600;
   const day = 86400;
   const week = 604800;
-  const month = 2592000;  // ~30 days
-  const year = 31536000;  // ~365 days
+  const month = 2592000;
+  const year = 31536000;
 
   if (diff < minute) return 'now';
   if (diff < hour) return Math.floor(diff / minute) + 'm';
@@ -116,54 +84,30 @@ function relativeTime(utcTimestamp) {
 
 // ── Utility: DOM Helpers ─────────────────────────────────────────────────────
 
-/**
- * Find the first element matching any selector in the list.
- */
-function queryFirst(selectors, root) {
-  const base = root || document;
+function queryFirst(selectors) {
   for (const sel of selectors) {
     try {
-      const el = base.querySelector(sel);
+      const el = document.querySelector(sel);
       if (el) return el;
-    } catch (_) {
-      // Invalid selector, skip
-    }
+    } catch (_) {}
   }
   return null;
 }
 
-/**
- * Get text content from an element, handling contenteditable divs.
- */
 function getInputValue(el) {
   if (!el) return '';
+  if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') return el.value || '';
 
-  // Standard form inputs
-  if (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') {
-    return el.value || '';
+  // faceplate-textarea-input: reach into shadow DOM for the actual textarea
+  if (el.shadowRoot) {
+    const inner = el.shadowRoot.querySelector('textarea') || el.shadowRoot.querySelector('input');
+    if (inner) return inner.value || '';
   }
 
-  // Custom web components (faceplate-textarea-input, etc.)
-  if (typeof el.value === 'string') {
-    return el.value;
-  }
+  // Web component .value property
+  if (typeof el.value === 'string' && el.value.length > 0) return el.value;
 
-  // contenteditable divs
-  return el.textContent || el.innerText || '';
-}
-
-// ── Utility: Severity ────────────────────────────────────────────────────────
-
-function getSeverity(score) {
-  if (score >= SEVERITY_ALERT_THRESHOLD) return 'alert';
-  if (score >= SEVERITY_CAUTION_THRESHOLD) return 'caution';
-  return 'info';
-}
-
-function getHighestSeverity(posts) {
-  if (!posts || posts.length === 0) return null;
-  const maxScore = Math.max(...posts.map((p) => p.score || 0));
-  return getSeverity(maxScore);
+  return '';
 }
 
 // ── SVG Icons ────────────────────────────────────────────────────────────────
@@ -181,22 +125,6 @@ function iconAlertTriangle() {
     + '<path d="M8 1.5L1 14H15L8 1.5Z" stroke="currentColor" stroke-width="1.5" fill="none"/>'
     + '<line x1="8" y1="6" x2="8" y2="10" stroke="currentColor" stroke-width="1.5"/>'
     + '<circle cx="8" cy="12" r="0.75" fill="currentColor"/>'
-    + '</svg>';
-}
-
-function iconInfoCircle() {
-  return '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">'
-    + '<circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5" fill="none"/>'
-    + '<line x1="8" y1="7" x2="8" y2="11.5" stroke="currentColor" stroke-width="1.5"/>'
-    + '<circle cx="8" cy="5" r="0.75" fill="currentColor"/>'
-    + '</svg>';
-}
-
-function iconCautionCircle() {
-  return '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">'
-    + '<circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.5" fill="none"/>'
-    + '<line x1="8" y1="4.5" x2="8" y2="9.5" stroke="currentColor" stroke-width="1.5"/>'
-    + '<circle cx="8" cy="11.5" r="0.75" fill="currentColor"/>'
     + '</svg>';
 }
 
@@ -235,13 +163,11 @@ function getSettings() {
 function getPageInfo() {
   const url = location.href;
 
-  // Create mode: /r/{sub}/submit
   const createMatch = url.match(/\/r\/([^/]+)\/submit/i);
   if (createMatch) {
     return { mode: 'create', subreddit: createMatch[1] };
   }
 
-  // View mode: /r/{sub}/comments/
   const viewMatch = url.match(/\/r\/([^/]+)\/comments\//i);
   if (viewMatch) {
     return { mode: 'view', subreddit: viewMatch[1] };
@@ -254,9 +180,7 @@ function getPageInfo() {
 
 function removePanel() {
   const existing = document.querySelector('.rg-panel');
-  if (existing) {
-    existing.remove();
-  }
+  if (existing) existing.remove();
 }
 
 function createPanel() {
@@ -276,7 +200,10 @@ function createPanel() {
 
   const brandText = document.createElement('span');
   brandText.className = 'rg-brand-text';
-  brandText.textContent = 'repost-guard';
+  brandText.textContent = 'Reddit Repost Guard';
+
+  const spinner = document.createElement('span');
+  spinner.className = 'rg-header-spinner';
 
   const countBadge = document.createElement('span');
   countBadge.className = 'rg-count-badge';
@@ -284,12 +211,13 @@ function createPanel() {
 
   brandGroup.appendChild(iconSpan);
   brandGroup.appendChild(brandText);
+  brandGroup.appendChild(spinner);
   brandGroup.appendChild(countBadge);
 
   const collapseBtn = document.createElement('button');
   collapseBtn.className = 'rg-collapse-btn';
   collapseBtn.setAttribute('aria-label', 'Toggle panel');
-  collapseBtn.textContent = '\u25B2'; // triangle up
+  collapseBtn.textContent = '\u25BC';
   collapseBtn.addEventListener('click', () => {
     const body = panel.querySelector('.rg-panel-body');
     if (body) {
@@ -305,8 +233,15 @@ function createPanel() {
   // Body
   const body = document.createElement('div');
   body.className = 'rg-panel-body';
+  body.style.display = 'none';
 
-  // Footer (inside body so it hides when collapsed)
+  panel.appendChild(header);
+  panel.appendChild(body);
+
+  return panel;
+}
+
+function appendFooter(body) {
   const footer = document.createElement('div');
   footer.className = 'rg-footer';
   const footerLink = document.createElement('a');
@@ -316,34 +251,19 @@ function createPanel() {
   footerLink.textContent = 'Support Reddit Repost Guard';
   footer.appendChild(footerLink);
   body.appendChild(footer);
+}
 
-  panel.appendChild(header);
-  panel.appendChild(body);
-
-  return panel;
+function setSpinner(panel, active) {
+  const spinner = panel.querySelector('.rg-header-spinner');
+  if (spinner) spinner.classList.toggle('active', active);
 }
 
 function showLoading(panel) {
-  const body = panel.querySelector('.rg-panel-body');
-  if (!body) return;
-
-  body.innerHTML = '';
-  const loading = document.createElement('div');
-  loading.className = 'rg-loading';
-
-  const spinner = document.createElement('div');
-  spinner.className = 'rg-spinner';
-
-  const text = document.createElement('span');
-  text.className = 'rg-loading-text';
-  text.textContent = 'Scanning...';
-
-  loading.appendChild(spinner);
-  loading.appendChild(text);
-  body.appendChild(loading);
+  setSpinner(panel, true);
 }
 
 function showEmpty(panel) {
+  setSpinner(panel, false);
   const body = panel.querySelector('.rg-panel-body');
   if (!body) return;
 
@@ -362,14 +282,15 @@ function showEmpty(panel) {
   empty.appendChild(iconSpan);
   empty.appendChild(text);
   body.appendChild(empty);
+  appendFooter(body);
 
-  // Reset severity
   panel.className = 'rg-panel';
   const badge = panel.querySelector('.rg-count-badge');
   if (badge) badge.textContent = '0';
 }
 
 function showError(panel, message) {
+  setSpinner(panel, false);
   const body = panel.querySelector('.rg-panel-body');
   if (!body) return;
 
@@ -391,6 +312,7 @@ function showError(panel, message) {
 }
 
 function showResults(panel, posts) {
+  setSpinner(panel, false);
   const body = panel.querySelector('.rg-panel-body');
   if (!body) return;
 
@@ -401,53 +323,36 @@ function showResults(panel, posts) {
     return;
   }
 
-  // Update count badge
   const badge = panel.querySelector('.rg-count-badge');
   if (badge) badge.textContent = String(posts.length);
 
-  // Set severity class on panel based on highest scoring result
-  const severity = getHighestSeverity(posts);
   panel.className = 'rg-panel';
-  if (severity) {
-    panel.classList.add('rg-severity-' + severity);
-  }
 
-  // Render each result card
   for (const post of posts) {
     const card = document.createElement('div');
     card.className = 'rg-result-card';
 
-    // Top row: score badge + title link
     const topRow = document.createElement('div');
     topRow.className = 'rg-result-top';
 
-    const scoreBadge = document.createElement('span');
-    const pct = Math.round((post.score || 0) * 100);
-    const sev = getSeverity(post.score || 0);
-    scoreBadge.className = 'rg-score-badge rg-badge-' + sev;
-    scoreBadge.textContent = pct + '%';
-
     const titleLink = document.createElement('a');
     titleLink.className = 'rg-result-title';
-    titleLink.href = post.url || '#';
+    titleLink.href = post.permalink || '#';
     titleLink.target = '_blank';
     titleLink.rel = 'noopener noreferrer';
     titleLink.textContent = post.title || 'Untitled';
 
-    topRow.appendChild(scoreBadge);
     topRow.appendChild(titleLink);
     card.appendChild(topRow);
 
-    // Metadata line
     const meta = document.createElement('div');
     meta.className = 'rg-result-meta';
-    const ups = post.ups != null ? post.ups : 0;
+    const score = post.score != null ? post.score : 0;
     const comments = post.numComments != null ? post.numComments : 0;
     const age = relativeTime(post.createdUtc);
-    meta.textContent = ups + ' pts / ' + comments + ' comments / ' + age;
+    meta.textContent = score + ' pts / ' + comments + ' comments / ' + age;
     card.appendChild(meta);
 
-    // Selftext excerpt
     if (post.selftext && typeof post.selftext === 'string' && post.selftext.trim().length > 0) {
       const excerpt = document.createElement('p');
       excerpt.className = 'rg-result-excerpt';
@@ -457,22 +362,29 @@ function showResults(panel, posts) {
 
     body.appendChild(card);
   }
+
+  appendFooter(body);
 }
 
 // ── Panel Insertion ──────────────────────────────────────────────────────────
 
 function insertPanel(panel, mode) {
   if (mode === 'create') {
-    // Insert after the title input area
+    // New Reddit: insert after the title composer div
+    const titleDiv = document.querySelector('#post-composer__title');
+    if (titleDiv) {
+      titleDiv.after(panel);
+      return true;
+    }
+    // Fallback: insert after the matched title element's container
     const titleEl = queryFirst(TITLE_SELECTORS_CREATE);
     if (titleEl) {
-      const wrapper = titleEl.closest('[class*="title"]') || titleEl.parentElement;
+      const wrapper = titleEl.closest('fieldset') || titleEl.closest('div') || titleEl.parentElement;
       if (wrapper) {
         wrapper.after(panel);
         return true;
       }
     }
-    // Fallback: append to main content area
     const main = document.querySelector('main') || document.querySelector('[role="main"]');
     if (main) {
       main.prepend(panel);
@@ -493,10 +405,8 @@ function insertPanel(panel, mode) {
 
 // ── Search Handler ───────────────────────────────────────────────────────────
 
-function performSearch(panel, subreddit, title, body) {
-  if ((!title || !title.trim()) && (!body || !body.trim())) {
-    return;
-  }
+function performSearch(panel, subreddit, title) {
+  if (!title || !title.trim()) return;
 
   showLoading(panel);
 
@@ -504,7 +414,7 @@ function performSearch(panel, subreddit, title, body) {
     browser_api.runtime.sendMessage(
       {
         type: 'SEARCH_SIMILAR',
-        payload: { subreddit, title: title || '', body: body || '' },
+        payload: { subreddit, title },
       },
       (response) => {
         if (browser_api.runtime.lastError) {
@@ -540,12 +450,9 @@ function initCreateMode(subreddit) {
   const titleEl = queryFirst(TITLE_SELECTORS_CREATE);
   if (!titleEl) return false;
 
-  const bodyEl = queryFirst(BODY_SELECTORS_CREATE);
-
   const panel = createPanel();
   const inserted = insertPanel(panel, 'create');
   if (!inserted) {
-    // If we can't find a good insertion point, append near title
     const parent = titleEl.parentElement;
     if (parent) {
       parent.insertBefore(panel, titleEl);
@@ -555,9 +462,7 @@ function initCreateMode(subreddit) {
   }
 
   const onInput = () => {
-    if (debounceTimer) {
-      clearTimeout(debounceTimer);
-    }
+    if (debounceTimer) clearTimeout(debounceTimer);
 
     debounceTimer = setTimeout(async () => {
       const settings = await getSettings();
@@ -568,19 +473,18 @@ function initCreateMode(subreddit) {
       }
 
       const title = getInputValue(titleEl);
-      const body = bodyEl ? getInputValue(bodyEl) : '';
-      performSearch(panel, subreddit, title, body);
+      performSearch(panel, subreddit, title);
     }, DEBOUNCE_MS);
   };
 
-  // Attach listeners
+  // Listen on the element itself — input events bubble out of shadow DOM
   titleEl.addEventListener('input', onInput);
   titleEl.addEventListener('keyup', onInput);
+  titleEl.addEventListener('change', onInput);
 
-  if (bodyEl) {
-    bodyEl.addEventListener('input', onInput);
-    bodyEl.addEventListener('keyup', onInput);
-  }
+  // Also watch the value attribute for web components that sync it
+  const attrObserver = new MutationObserver(() => onInput());
+  attrObserver.observe(titleEl, { attributes: true, attributeFilter: ['value'] });
 
   return true;
 }
@@ -598,8 +502,7 @@ function initViewMode(subreddit) {
   const inserted = insertPanel(panel, 'view');
   if (!inserted) return false;
 
-  // Immediately search
-  performSearch(panel, subreddit, title, '');
+  performSearch(panel, subreddit, title);
   return true;
 }
 
@@ -634,7 +537,6 @@ async function boot() {
       bootTimer = null;
     }
   } else if (bootAttempt < BOOT_RETRY_LIMIT) {
-    // Retry — DOM elements may not be ready yet
     if (!bootTimer) {
       bootTimer = setInterval(() => {
         if (bootAttempt >= BOOT_RETRY_LIMIT) {
@@ -646,7 +548,6 @@ async function boot() {
       }, BOOT_RETRY_INTERVAL);
     }
   } else {
-    // Max retries reached
     if (bootTimer) {
       clearInterval(bootTimer);
       bootTimer = null;
@@ -659,9 +560,7 @@ async function boot() {
 let navDebounce = null;
 
 function onNav() {
-  if (navDebounce) {
-    clearTimeout(navDebounce);
-  }
+  if (navDebounce) clearTimeout(navDebounce);
 
   navDebounce = setTimeout(() => {
     removePanel();
@@ -683,7 +582,6 @@ function onNav() {
   }, NAV_SETTLE_DELAY);
 }
 
-// MutationObserver for SPA DOM changes
 const observer = new MutationObserver(() => {
   const currentHref = location.href;
   if (currentHref !== lastHref) {
@@ -694,7 +592,6 @@ const observer = new MutationObserver(() => {
 
 observer.observe(document.body, { childList: true, subtree: true });
 
-// Fallback: poll location.href every second
 setInterval(() => {
   const currentHref = location.href;
   if (currentHref !== lastHref) {

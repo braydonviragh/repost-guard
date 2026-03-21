@@ -14,7 +14,10 @@
       <polyline points="8 12 11 15 16 9" fill="none" stroke="#ffffff" stroke-width="2.5"/>
     </svg>
     <div class="rg-header-text">
-      <span class="rg-brand">repost-guard</span>
+      <div class="rg-brand-row">
+        <span class="rg-brand">Reddit Repost Guard</span>
+        <span class="rg-header-spinner" id="header-spinner"></span>
+      </div>
       <span class="rg-subtitle">duplicate detection for reddit</span>
     </div>
   </div>
@@ -51,18 +54,13 @@
 
   <hr>
 
-  <!-- Sensitivity Section -->
+  <!-- Results Section -->
   <div class="rg-section">
-    <h2 class="rg-heading">SENSITIVITY</h2>
-    <div class="rg-slider-row">
-      <span class="rg-slider-label">min match</span>
-      <input type="range" min="5" max="50" step="1" id="slider-threshold" class="rg-slider">
-      <span id="val-threshold" class="rg-slider-value">15%</span>
-    </div>
+    <h2 class="rg-heading">RESULTS</h2>
     <div class="rg-slider-row">
       <span class="rg-slider-label">max shown</span>
       <input type="range" min="3" max="10" step="1" id="slider-max" class="rg-slider">
-      <span id="val-max" class="rg-slider-value">5</span>
+      <span id="val-max" class="rg-slider-value">4</span>
     </div>
   </div>
 

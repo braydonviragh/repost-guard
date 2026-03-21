@@ -6,6 +6,7 @@
   "permissions": ["storage"],
   "host_permissions": ["https://www.reddit.com/*", "https://old.reddit.com/*"],
   "background": {
+    "service_worker": "background/service-worker.js",
     "scripts": ["background/service-worker.js"]
   },
   "browser_specific_settings": {

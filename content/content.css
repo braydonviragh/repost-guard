@@ -15,7 +15,6 @@
 .rg-panel {
   --rg-accent: #ff4500;
   --rg-ok: #0079d3;
-  --rg-caution: #cc7722;
   --rg-alert: #ea0027;
   --rg-base: #1c1c1c;
   --rg-muted: #576f76;
@@ -44,19 +43,6 @@
   color: var(--rg-base);
   line-height: 1.4;
   box-sizing: border-box;
-}
-
-/* Severity left-border overrides */
-.rg-panel.rg-severity-alert {
-  border-left: 3px solid var(--rg-alert);
-}
-
-.rg-panel.rg-severity-caution {
-  border-left: 3px solid var(--rg-caution);
-}
-
-.rg-panel.rg-severity-info {
-  border-left: 3px solid var(--rg-ok);
 }
 
 /* ── Panel Header ───────────────────────────────────────────────────────── */
@@ -95,6 +81,21 @@
   font-size: 13px;
   color: var(--rg-accent);
   line-height: 1;
+}
+
+.rg-header-spinner {
+  display: none;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--rg-border-base);
+  border-top-color: var(--rg-accent);
+  border-radius: 50%;
+  animation: rg-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+.rg-header-spinner.active {
+  display: inline-block;
 }
 
 .rg-count-badge {
@@ -152,33 +153,6 @@
   margin-bottom: 4px;
 }
 
-/* Score badge */
-.rg-score-badge {
-  font-family: var(--rg-font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 6px;
-  border-radius: 2px;
-  line-height: 1.4;
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.rg-badge-alert {
-  background: var(--rg-alert);
-  color: #ffffff;
-}
-
-.rg-badge-caution {
-  background: var(--rg-caution);
-  color: #ffffff;
-}
-
-.rg-badge-info {
-  background: var(--rg-ok);
-  color: #ffffff;
-}
-
 /* Title link */
 .rg-result-title {
   color: var(--rg-accent);
@@ -217,36 +191,9 @@
   overflow: hidden;
 }
 
-/* ── Loading State ──────────────────────────────────────────────────────── */
-
-.rg-loading {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  padding: 14px;
-}
-
-.rg-spinner {
-  width: 16px;
-  height: 16px;
-  border-radius: 0;
-  border: 2px solid var(--rg-border-base);
-  border-top: 2px solid var(--rg-accent);
-  animation: rg-spin 0.8s linear infinite;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-
 @keyframes rg-spin {
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
-}
-
-.rg-loading-text {
-  font-family: var(--rg-font-mono);
-  font-size: 12px;
-  color: var(--rg-muted);
 }
 
 /* ── Empty State ────────────────────────────────────────────────────────── */

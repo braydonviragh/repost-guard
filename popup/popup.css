@@ -51,12 +51,36 @@ body {
   flex-direction: column;
 }
 
+.rg-brand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .rg-brand {
   font-family: var(--mono);
   font-weight: 700;
   font-size: 15px;
   color: var(--accent);
   line-height: 1.2;
+}
+
+.rg-header-spinner {
+  display: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: rg-spin 0.8s linear infinite;
+}
+
+.rg-header-spinner.active {
+  display: inline-block;
+}
+
+@keyframes rg-spin {
+  to { transform: rotate(360deg); }
 }
 
 .rg-subtitle {
