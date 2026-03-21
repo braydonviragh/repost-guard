@@ -33,22 +33,6 @@ const TITLE_SELECTORS_CREATE = [
   'div[class*="title"] input[type="text"]',
 ];
 
-const TITLE_SELECTORS_VIEW = [
-  'h1[slot="title"]',
-  'div[data-testid="post-title"]',
-  'shreddit-post h1',
-  'h1.Post__title',
-  'h1[class*="title"]',
-  'a.title',
-  'p[class*="title"] a',
-];
-
-const PANEL_INSERT_SELECTORS_VIEW = [
-  'shreddit-post',
-  '[data-testid="post-container"]',
-  'div[class*="Post"]',
-  '.sitetable .thing:first-child',
-];
 
 // ── State ────────────────────────────────────────────────────────────────────
 
@@ -166,11 +150,6 @@ function getPageInfo() {
   const createMatch = url.match(/\/r\/([^/]+)\/submit/i);
   if (createMatch) {
     return { mode: 'create', subreddit: createMatch[1] };
-  }
-
-  const viewMatch = url.match(/\/r\/([^/]+)\/comments\//i);
-  if (viewMatch) {
-    return { mode: 'view', subreddit: viewMatch[1] };
   }
 
   return null;
@@ -368,38 +347,27 @@ function showResults(panel, posts) {
 
 // ── Panel Insertion ──────────────────────────────────────────────────────────
 
-function insertPanel(panel, mode) {
-  if (mode === 'create') {
-    // New Reddit: insert after the title composer div
-    const titleDiv = document.querySelector('#post-composer__title');
-    if (titleDiv) {
-      titleDiv.after(panel);
-      return true;
-    }
-    // Fallback: insert after the matched title element's container
-    const titleEl = queryFirst(TITLE_SELECTORS_CREATE);
-    if (titleEl) {
-      const wrapper = titleEl.closest('fieldset') || titleEl.closest('div') || titleEl.parentElement;
-      if (wrapper) {
-        wrapper.after(panel);
-        return true;
-      }
-    }
-    const main = document.querySelector('main') || document.querySelector('[role="main"]');
-    if (main) {
-      main.prepend(panel);
+function insertPanel(panel) {
+  // New Reddit: insert after the title composer div
+  const titleDiv = document.querySelector('#post-composer__title');
+  if (titleDiv) {
+    titleDiv.after(panel);
+    return true;
+  }
+  // Fallback: insert after the matched title element's container
+  const titleEl = queryFirst(TITLE_SELECTORS_CREATE);
+  if (titleEl) {
+    const wrapper = titleEl.closest('fieldset') || titleEl.closest('div') || titleEl.parentElement;
+    if (wrapper) {
+      wrapper.after(panel);
       return true;
     }
   }
-
-  if (mode === 'view') {
-    const target = queryFirst(PANEL_INSERT_SELECTORS_VIEW);
-    if (target) {
-      target.after(panel);
-      return true;
-    }
+  const main = document.querySelector('main') || document.querySelector('[role="main"]');
+  if (main) {
+    main.prepend(panel);
+    return true;
   }
-
   return false;
 }
 
@@ -451,7 +419,7 @@ function initCreateMode(subreddit) {
   if (!titleEl) return false;
 
   const panel = createPanel();
-  const inserted = insertPanel(panel, 'create');
+  const inserted = insertPanel(panel);
   if (!inserted) {
     const parent = titleEl.parentElement;
     if (parent) {
@@ -489,23 +457,6 @@ function initCreateMode(subreddit) {
   return true;
 }
 
-// ── View Mode Logic ──────────────────────────────────────────────────────────
-
-function initViewMode(subreddit) {
-  const titleEl = queryFirst(TITLE_SELECTORS_VIEW);
-  if (!titleEl) return false;
-
-  const title = titleEl.textContent || titleEl.innerText || '';
-  if (!title.trim()) return false;
-
-  const panel = createPanel();
-  const inserted = insertPanel(panel, 'view');
-  if (!inserted) return false;
-
-  performSearch(panel, subreddit, title);
-  return true;
-}
-
 // ── Boot ─────────────────────────────────────────────────────────────────────
 
 async function boot() {
@@ -517,17 +468,12 @@ async function boot() {
   const settings = await getSettings();
   if (!settings || !settings.enabled) return;
 
-  if (pageInfo.mode === 'create' && !settings.showOnCreate) return;
-  if (pageInfo.mode === 'view' && !settings.showOnView) return;
+  if (pageInfo.mode !== 'create') return;
+  if (!settings.showOnCreate) return;
 
   bootAttempt++;
 
-  let success = false;
-  if (pageInfo.mode === 'create') {
-    success = initCreateMode(pageInfo.subreddit);
-  } else if (pageInfo.mode === 'view') {
-    success = initViewMode(pageInfo.subreddit);
-  }
+  const success = initCreateMode(pageInfo.subreddit);
 
   if (success) {
     initDone = true;
