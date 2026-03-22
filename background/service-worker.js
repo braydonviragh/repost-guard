@@ -103,13 +103,27 @@ function cacheSet(key, data) {
 
 // ── Reddit Search ────────────────────────────────────────────────────────────
 
+/**
+ * Build an API query that searches for keywords inside post titles.
+ * Uses Reddit's `title:keyword` field syntax so the API returns posts
+ * with matching titles instead of broadly-matched high-upvote noise.
+ *
+ * Multiple keywords are OR'd so we get posts matching ANY keyword,
+ * then the client-side ranker scores them against the full title.
+ */
+function buildTitleSearchQuery(userTitle) {
+  const keywords = extractKeywords(userTitle);
+  if (keywords.length === 0) return userTitle;
+  return keywords.map((kw) => `title:${kw}`).join(' OR ');
+}
+
 function buildSearchUrl(subreddit, query) {
   const params = new URLSearchParams({
     q: query,
     restrict_sr: '1',
     sort: 'relevance',
     t: 'all',
-    limit: '25',
+    limit: '100',
     type: 'link',
     raw_json: '1',
   });
@@ -158,54 +172,186 @@ function truncate(str, maxLen) {
   return str.slice(0, maxLen) + '…';
 }
 
-// ── Title Relevance Ranking ──────────────────────────────────────────────────
+// ── Word Extraction ─────────────────────────────────────────────────────────
 
-/**
- * Tokenize text into lowercase words, stripping punctuation.
- */
-function tokenize(text) {
+function getWords(text) {
   return (text || '')
     .toLowerCase()
     .split(/\s+/)
     .map((t) => t.replace(/[^a-z0-9]/g, ''))
-    .filter((t) => t.length > 1);
+    .filter((t) => t.length > 0);
 }
 
-/**
- * Score how relevant a post title is to the user's query.
- * Uses word overlap: what fraction of query words appear in the post title.
- */
-function titleRelevance(queryTokens, postTitle) {
-  const postTokens = new Set(tokenize(postTitle));
-  if (queryTokens.length === 0) return 0;
+// ── Stop Words & Keyword Extraction ─────────────────────────────────────────
 
-  let matches = 0;
-  for (const word of queryTokens) {
-    if (postTokens.has(word)) matches++;
+const STOP_WORDS = new Set([
+  'a', 'an', 'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for',
+  'of', 'with', 'by', 'from', 'is', 'it', 'its', 'are', 'was', 'were',
+  'be', 'been', 'being', 'have', 'has', 'had', 'do', 'does', 'did',
+  'will', 'would', 'could', 'should', 'may', 'might', 'shall', 'can',
+  'not', 'no', 'nor', 'so', 'if', 'then', 'than', 'that', 'this',
+  'these', 'those', 'what', 'which', 'who', 'whom', 'how', 'when',
+  'where', 'why', 'all', 'each', 'every', 'both', 'few', 'more',
+  'most', 'other', 'some', 'such', 'any', 'only', 'same',
+  'too', 'very', 'just', 'about', 'above', 'after', 'again', 'also',
+  'am', 'as', 'because', 'before', 'below', 'between', 'during',
+  'here', 'into', 'my', 'your', 'his', 'her', 'our', 'their',
+  'up', 'out', 'over', 'under', 'i', 'me', 'we', 'you', 'he', 'she',
+  'they', 'them', 'us',
+]);
+
+function extractKeywords(text) {
+  return getWords(text).filter((w) => !STOP_WORDS.has(w));
+}
+
+// ── Result Ranking ──────────────────────────────────────────────────────────
+
+const RANK_WEIGHTS = {
+  PHRASE_2:      15,   // 2-word consecutive phrase match in title
+  PHRASE_EXTRA:   5,   // bonus per additional word beyond 2
+  TITLE_KW:       4,   // each query keyword found in result title
+  BODY_KW:        1.5, // each query keyword found in body only
+  COVERAGE:       5,   // scaled by % of query keywords matched anywhere
+  PROXIMITY:      3,   // scaled 0–1 by keyword closeness in title
+  LONG_PENALTY:  -2,   // applied when result title exceeds threshold
+};
+
+const LONG_TITLE_THRESHOLD = 10;
+
+/**
+ * Find the longest run of consecutive query keywords that appear
+ * as a consecutive subsequence in the target keyword list.
+ */
+function longestPhraseMatch(queryKws, targetKws) {
+  if (queryKws.length < 2 || targetKws.length < 2) return 0;
+
+  let best = 0;
+  for (let q = 0; q < queryKws.length; q++) {
+    for (let t = 0; t < targetKws.length; t++) {
+      let len = 0;
+      while (
+        q + len < queryKws.length &&
+        t + len < targetKws.length &&
+        queryKws[q + len] === targetKws[t + len]
+      ) {
+        len++;
+      }
+      if (len > best) best = len;
+    }
   }
-  return matches / queryTokens.length;
+  return best;
 }
 
 /**
- * Re-rank posts by title relevance to the query, then by Reddit score as tiebreaker.
+ * Score keyword proximity in a word list.
+ * Returns 0–1: 1 = all matched keywords consecutive, 0 = very spread out.
  */
-function rankByRelevance(posts, query, maxResults) {
-  const queryTokens = tokenize(query);
+function proximityScore(keywords, words) {
+  const positions = [];
+  const found = new Set();
 
-  const scored = posts.map((post) => ({
-    post,
-    relevance: titleRelevance(queryTokens, post.title),
-  }));
+  for (const kw of keywords) {
+    if (found.has(kw)) continue;
+    for (let i = 0; i < words.length; i++) {
+      if (words[i] === kw) {
+        positions.push(i);
+        found.add(kw);
+        break;
+      }
+    }
+  }
 
-  scored.sort((a, b) => {
-    if (b.relevance !== a.relevance) return b.relevance - a.relevance;
-    return b.post.score - a.post.score;
+  if (positions.length < 2) return 0;
+
+  positions.sort((a, b) => a - b);
+
+  let totalGap = 0;
+  for (let i = 1; i < positions.length; i++) {
+    totalGap += positions[i] - positions[i - 1];
+  }
+  const avgGap = totalGap / (positions.length - 1);
+
+  // Ideal gap is 1 (consecutive). Score drops toward 0 as gap grows.
+  return Math.max(0, 1 - (avgGap - 1) / 10);
+}
+
+/**
+ * Rank posts against the user's query using a multi-factor scoring system.
+ *
+ * Priority stack:
+ *  1. Phrase matches in title (consecutive keyword sequences)
+ *  2. Individual keyword hits in title
+ *  3. Individual keyword hits in body/selftext (lower weight)
+ *  4. Coverage — % of query keywords found anywhere
+ *  5. Proximity — how close keywords sit in the title
+ *  6. Long-title penalty for unfocused results
+ *
+ * Reddit score (upvotes) breaks ties.
+ */
+function rankResults(posts, query, maxResults) {
+  const keywords = extractKeywords(query);
+  if (keywords.length === 0) return posts.slice(0, maxResults);
+
+  const queryWords = getWords(query); // full words for structural phrase matching
+  const W = RANK_WEIGHTS;
+
+  const scored = posts.map((post) => {
+    const titleWords = getWords(post.title);
+    const bodyWords = getWords(post.selftext || '');
+    const titleKws = extractKeywords(post.title);
+    const titleWordSet = new Set(titleWords);
+    const bodyWordSet = new Set(bodyWords);
+
+    let score = 0;
+
+    // 1. Phrase matches — best of full-word and keyword phrase matching.
+    //    Full-word catches structural patterns ("what are you building").
+    //    Keyword catches semantic patterns when stop words shuffle order.
+    const fullPhraseLen = longestPhraseMatch(queryWords, titleWords);
+    const kwPhraseLen = longestPhraseMatch(keywords, titleKws);
+    const phraseLen = Math.max(fullPhraseLen, kwPhraseLen);
+    if (phraseLen >= 2) {
+      score += W.PHRASE_2 + Math.max(0, phraseLen - 2) * W.PHRASE_EXTRA;
+    }
+
+    // 2. Single keyword hits in title
+    let titleHits = 0;
+    for (const kw of keywords) {
+      if (titleWordSet.has(kw)) titleHits++;
+    }
+    score += titleHits * W.TITLE_KW;
+
+    // 3. Single keyword hits in body (only keywords NOT already in title)
+    let bodyOnlyHits = 0;
+    for (const kw of keywords) {
+      if (!titleWordSet.has(kw) && bodyWordSet.has(kw)) bodyOnlyHits++;
+    }
+    score += bodyOnlyHits * W.BODY_KW;
+
+    // 4. Coverage — fraction of query keywords found anywhere
+    let totalFound = 0;
+    for (const kw of keywords) {
+      if (titleWordSet.has(kw) || bodyWordSet.has(kw)) totalFound++;
+    }
+    score += (totalFound / keywords.length) * W.COVERAGE;
+
+    // 5. Proximity — how close keywords sit within the title
+    score += proximityScore(keywords, titleWords) * W.PROXIMITY;
+
+    // 6. Long title penalty
+    if (titleWords.length > LONG_TITLE_THRESHOLD) {
+      score += W.LONG_PENALTY;
+    }
+
+    return { post, relevanceScore: score };
   });
 
-  return scored
-    .filter((s) => s.relevance > 0)
-    .slice(0, maxResults)
-    .map((s) => s.post);
+  scored.sort((a, b) => {
+    const diff = b.relevanceScore - a.relevanceScore;
+    return diff !== 0 ? diff : b.post.score - a.post.score;
+  });
+
+  return scored.slice(0, maxResults).map((s) => s.post);
 }
 
 // ── Input Validation ─────────────────────────────────────────────────────────
@@ -285,10 +431,15 @@ async function handleSearchSimilar(payload) {
   }
 
   const query = title.trim();
-  const { posts, fromCache } = await searchSubreddit(subreddit.trim(), query);
+
+  // Use Reddit's title: field search so the API returns posts with query
+  // keywords in their titles (not buried in body text or matched on stop words).
+  // This mimics Reddit's own search bar behavior much more closely.
+  const apiQuery = buildTitleSearchQuery(query);
+  const { posts, fromCache } = await searchSubreddit(subreddit.trim(), apiQuery);
 
   const settings = await loadSettings();
-  const results = rankByRelevance(posts, query, settings.maxResults);
+  const results = rankResults(posts, query, settings.maxResults);
 
   return { success: true, data: { posts: results, query, fromCache } };
 }
